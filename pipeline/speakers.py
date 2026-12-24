@@ -38,7 +38,8 @@ QUOTATION_CLASS = 'Z'
 INTERJECTION_SEPARATOR = re.compile(r'\s[–—-]\s')
 NAMED_INTERJECTION = re.compile(
     r'^\(?(?:(?:Zuruf|Gegenruf)e? (?:des|der) Abg\. )?(?P<name>[A-ZÄÖÜ][^\[\]:()]{2,80}?)\s*(?:\[[^\]]{2,40}\]\s*)?'
-    r'\[(?P<party>[^\]]{1,40})\]:\s*(?P<text>.+?)\)?$',
+    # "Britta Haßelmann [BÜNDNIS 90/DIE GRÜNEN], an die AfD gewandt: …"
+    r'\[(?P<party>[^\]]{1,40})\](?:,?\s+(?:an|zu|zur|zum)\s[^:()]{1,80}?\s+gewandt)?:\s*(?P<text>.+?)\)?$',
     re.DOTALL)
 WHITESPACE = re.compile(r'[\s\xa0]+')
 GROUP_NAMES = {'BÜNDNIS 90/DIE GRÜNEN': 'Bündnis 90/Die Grünen', 'DIE LINKE': 'Die Linke', 'DIE LINKE.': 'Die Linke',

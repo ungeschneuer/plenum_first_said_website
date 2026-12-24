@@ -56,6 +56,17 @@ class SpeakersTest(unittest.TestCase):
         self.assertNotIn(('eröffnen', 'Präsidentin'), lemma_counts)
         self.assertEqual(set(word_counts), {'SPD'})
 
+    def test_interjection_addressed_to_someone_names_its_speaker(self):
+        parts = list(interjections('(Britta Haßelmann [BÜNDNIS 90/DIE GRÜNEN], an die AfD gewandt: Wir sind hier '
+                                   'nicht in der Bierbude!)'))
+        self.assertEqual(parts[0], ({'name': 'Britta Haßelmann', 'fraktion': 'Bündnis 90/Die Grünen', 'zwischenruf': True},
+                                    'Wir sind hier nicht in der Bierbude!'))
+        parts = list(interjections('(Britta Haßelmann [BÜNDNIS 90/DIE GRÜNEN], an den Abg. Matthias Helferich [AfD] '
+                                   'gewandt: Schön die Brust gockelig nach vorne gereckt!)'))
+        self.assertEqual(parts[0][0]['name'], 'Britta Haßelmann')
+        self.assertEqual(parts[0][1], 'Schön die Brust gockelig nach vorne gereckt!')
+        self.assertIsNone(next(interjections('(Zuruf von der AfD: Kulturstasi, ja?)'))[0])
+
     def test_group_names_are_tidied(self):
         parts = list(interjections('(Dr.\xa0Anna Muster [BÜNDNIS\xa090/DIE GRÜNEN]: Ja!)'))
         self.assertEqual(parts[0][0]['fraktion'], 'Bündnis 90/Die Grünen')

@@ -51,6 +51,14 @@ class LemmatizerGoldStandardTest(unittest.TestCase):
         self.assertEqual(lemmatizer.lemma('frage'), 'fragen')
         self.assertEqual(lemmatizer.lemma('tagen'), 'tagen')
 
+    def test_superlative_and_comparative_join_the_base_form(self):
+        counts = {'unseriös': 40, 'bildlich': 30, 'einkömmlich': 2}
+        lemmatizer = Lemmatizer(counts, counts)
+        self.assertEqual(lemmatizer.lemma('unseriösesten'), 'unseriös')
+        self.assertEqual(lemmatizer.lemma('bildlichste'), 'bildlich')
+        self.assertEqual(lemmatizer.lemma('einkömmlicheres'), 'einkömmlich')
+        self.assertEqual(Lemmatizer({}, {}).lemma('quarkenste'), 'quarkenste')
+
     def test_names_stay_as_they_are(self):
         self.assertEqual(Lemmatizer({}, {}).lemma('Merkels (Name)'), 'Merkels (Name)')
 

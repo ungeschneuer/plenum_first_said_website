@@ -16,7 +16,8 @@ Each distinct form is lemmatised once, without sentence context, in this order:
   7. unknown compounds: the longest known final part decides the inflection (Kompetenzgrenzen -> Kompetenzgrenze)
   8. unknown past participles become the verb if the dictionary knows it (umzingelt -> umzingeln)
   9. unknown adjectives and nouns: an inflection ending is removed if the remaining form occurs in the corpus
-     or ends in a productive adjective suffix (quasizensorischer -> quasizensorisch)
+     or ends in a productive adjective suffix (quasizensorischer -> quasizensorisch); for lower-case forms also a
+     superlative or comparative ending (unseriösesten -> unseriös, bildlichste -> bildlich)
  10. otherwise the form is its own lemma
 Finally a lemma spelt with ß takes the spelling with ss if that is more frequent since the spelling reform,
 because the dictionary mixes both (Ausschuss -> Ausschuß, but Ausschüsse -> Ausschuss) and the protocols
@@ -40,6 +41,9 @@ MINIMUM_COMPOUND_MODIFIER_LENGTH = 3
 MINIMUM_STRIPPED_LENGTH = 4
 LOWERCASE_ENDINGS = ('en', 'em', 'er', 'es', 'e')
 CAPITALISED_ENDINGS = ('es', 'en', 's', 'n')
+# Tried after LOWERCASE_ENDINGS, longest first: unseriös|esten, bildlich|ste, einkömmlich|eres.
+COMPARISON_ENDINGS = ('esten', 'estem', 'ester', 'estes', 'este', 'sten', 'stem', 'ster', 'stes', 'ste',
+                      'eren', 'erem', 'erer', 'eres', 'ere')
 FEMININE_PLURAL_ENDING = 'innen'
 ADJECTIVE_SUFFIXES = ('isch', 'lich', 'ig', 'bar', 'los', 'haft', 'sam', 'iv', 'ell', 'ös')
 # spannend, fördernd (fördern), handelnd (handeln)
@@ -207,7 +211,7 @@ class Lemmatizer:
 
     def stripped_lemma(self, form: str) -> str | None:
         capitalised = form[0].isupper()
-        for ending in CAPITALISED_ENDINGS if capitalised else LOWERCASE_ENDINGS:
+        for ending in CAPITALISED_ENDINGS if capitalised else LOWERCASE_ENDINGS + COMPARISON_ENDINGS:
             base = form[:-len(ending)]
             if not form.endswith(ending) or len(base) < MINIMUM_STRIPPED_LENGTH:
                 continue

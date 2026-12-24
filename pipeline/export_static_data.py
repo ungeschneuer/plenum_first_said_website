@@ -17,7 +17,9 @@ Output layout (below --output):
 
   stand.json          {"zaehlregeln": fingerprint of the counting rules (pipeline/rules_version.py), "erstellt": date}
   neue-woerter.json   lemmas first said in the protocols of the last NEW_WORDS_DAYS days before the latest one,
-                      newest first: [{"lemma", "formen", "protokoll": {...}, "anzahl", "erste"}]; read by the bot
+                      newest first: [{"lemma", "formen", "protokoll": {...}, "anzahl", "erste"}]; read by the bot.
+                      Only lemmas first said aloud (by a known speaker or in an interjection without a name), not
+                      first printed in an appendix or an agenda title, and no numbers written out in letters
 
 A series stores one entry per protocol in which the lemma occurs. The first entry is the absolute
 protocol index, every further entry the gap to the previous one, which keeps the numbers small.
@@ -37,6 +39,7 @@ import json
 import multiprocessing
 import multiprocessing.pool
 import os
+import re
 import sys
 import time
 import urllib.parse
@@ -72,6 +75,12 @@ DIP_LOOKBACK_DAYS = 60
 # Protocols from this date on are written in reformed spelling; they decide between ß and ss in lemmas.
 REFORMED_SPELLING_SINCE = '2007-01-01'
 NEW_WORDS_DAYS = 90
+# The evidence of an interjection without a name: "Zuruf von der AfD: Kulturstasi, ja?", "(Zurufe von der Linken: …".
+ANONYMOUS_INTERJECTION = re.compile(r'^[(…\s]*(?:Zurufe?|Gegenrufe?|Rufe?)\s+(?:von|vom|bei|aus)\b[^:]{0,80}:')
+# vierundsechzigtausendste, zweihundertdreißig: a number, not a word.
+SPELLED_NUMBER = re.compile(
+    r'^(?:ein|eins|zwei|drei|vier|fünf|sechs|sech|sieben|sieb|acht|neun|zehn|elf|zwölf|zwanzig|dreißig|zig|hundert|tausend'
+    r'|und)+(?:s?te[nrsm]?|s?tel|fach(?:e[nrsm]?)?)?$')
 # A protocol yields about 120 counted words per 1000 characters; far fewer means its text was cut wrongly.
 MINIMUM_WORDS_PER_THOUSAND_CHARACTERS = 30
 MINIMUM_CHARACTERS_FOR_PLAUSIBILITY_CHECK = 50000
@@ -529,6 +538,19 @@ def first_occurrences_of_task(task: tuple[bytes, set[str]]) -> dict[str, tuple[d
     return first_occurrences(zlib.decompress(compressed_text).decode(), wanted, lemma_of_form_for_workers)
 
 
+def was_said_aloud(corpus: Corpus, lemma: str) -> bool:
+    """Whether the first occurrence was spoken: a known speaker, or an interjection without a name. A lemma whose
+    speaker has not been looked up (no structured protocol yet, or --skip-speakers) is taken as said."""
+    if lemma not in corpus.first_speaker_of_lemma:
+        return True
+    return (corpus.first_speaker_of_lemma[lemma] is not None
+            or bool(ANONYMOUS_INTERJECTION.match(corpus.evidence_of_lemma.get(lemma) or '')))
+
+
+def is_spelled_number(lemma: str) -> bool:
+    return bool(SPELLED_NUMBER.match(lemma.lower()))
+
+
 def recently_first_said(corpus: Corpus) -> list[dict]:
     latest = max(date.fromisoformat(entry['datum']) for entry in corpus.entries if entry['datum'])
     since = (latest - timedelta(days=NEW_WORDS_DAYS)).isoformat()
@@ -536,7 +558,7 @@ def recently_first_said(corpus: Corpus) -> list[dict]:
     new_words = []
     for lemma, occurrences in corpus.occurrences_by_lemma.items():
         protocol = corpus.entries[occurrences[0]]
-        if protocol['datum'] >= since:
+        if protocol['datum'] >= since and was_said_aloud(corpus, lemma) and not is_spelled_number(lemma):
             new_words.append({'lemma': lemma, 'formen': list(forms[lemma]), 'protokoll': protocol,
                               'anzahl': occurrences[1], 'erste': corpus.first_speaker_of_lemma.get(lemma),
                               'beleg': corpus.evidence_of_lemma.get(lemma)})
