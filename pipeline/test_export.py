@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from export_static_data import decode_series, encode_series, fold_for_shard_key
+from export_static_data import Corpus, decode_series, encode_series, fold_for_shard_key, is_spelled_number, was_said_aloud
 
 EXPORT_SCRIPT = Path(__file__).with_name('export_static_data.py')
 TABLE_OF_CONTENTS = 'Inhalt ' * 120
@@ -75,6 +75,29 @@ class ExportTest(unittest.TestCase):
         self.assertNotIn('Gesetzentwurf', lemmas)
         self.assertEqual(new_words[0]['protokoll']['nummer'], '20/50')
         self.assertEqual(new_words[0]['beleg'], 'Das Deutschlandticket und der Gesetzentwurf.')
+
+    def test_new_words_are_only_words_said_aloud(self):
+        corpus = Corpus(
+            first_speaker_of_lemma={'Abböllern': {'name': 'Zoe Mayer'}, 'Kulturstasi': None, 'Machdeburch': None,
+                                    'Verspätungsursache': None, 'Steuerrahmenkonvention': None},
+            evidence_of_lemma={'Kulturstasi': 'Zuruf von der AfD: Kulturstasi, ja?',
+                               'Machdeburch': '(Zurufe von der Linken: „Machdeburch“ wird das ausgesprochen!)',
+                               'Verspätungsursache': 'Staatssekretärs Christian Hirte: Der folgenden Tabelle sind die '
+                                                     'Verspätungsminuten aller Verspätungsursachen zu entnehmen.',
+                               'Steuerrahmenkonvention': '…Fraktion BÜNDNIS 90/DIE GRÜNEN Steuergerechtigkeit global '
+                                                         'sichern – Steuerrahmenkonvention der Vereinten Nationen'})
+        self.assertTrue(was_said_aloud(corpus, 'Abböllern'))
+        self.assertTrue(was_said_aloud(corpus, 'Kulturstasi'), 'Zwischenruf ohne Namen')
+        self.assertTrue(was_said_aloud(corpus, 'Machdeburch'), 'Zwischenruf ohne Namen')
+        self.assertFalse(was_said_aloud(corpus, 'Verspätungsursache'), 'schriftliche Antwort in der Anlage')
+        self.assertFalse(was_said_aloud(corpus, 'Steuerrahmenkonvention'), 'Titel eines Antrags')
+        self.assertTrue(was_said_aloud(corpus, 'Deutschlandticket'), 'Redner noch nicht gesucht')
+
+    def test_numbers_in_letters_are_no_new_words(self):
+        for number in ('vierundsechzigtausendste', 'zweihundertdreißig', 'siebenundzwanzigfache', 'dreitausendstel'):
+            self.assertTrue(is_spelled_number(number), number)
+        for word in ('Abböllern', 'Vierschanzentournee', 'Achtundsechziger', 'zehnjährig'):
+            self.assertFalse(is_spelled_number(word), word)
 
     def test_export_stops_when_a_protocol_yields_implausibly_few_words(self):
         self.write_protocol(1, '01/1', '1949-09-07', '1234 5678 ' * 10000)
