@@ -108,7 +108,7 @@ function FrequencyChart({ timeline }) {
         </button>
       </div>
       <p className="text-sm text-muted-foreground">
-        Jede Sitzung ist ein Punkt, auch ohne Vorkommen. Mausrad oder zwei Finger zoomen, Ziehen verschiebt, ein Klick
+        Jede Sitzung ist ein Punkt, auch ohne Vorkommen. Strg und Mausrad oder zwei Finger zoomen, Ziehen verschiebt, ein Klick
         auf einen Punkt öffnet das Protokoll.
       </p>
       <Chart ref={chartRef} timelineData={timeline} showPercentage={showPercentage} aggregation={aggregation} />

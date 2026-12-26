@@ -1,9 +1,9 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useTheme } from '../hooks/useTheme';
 import 'chartjs-adapter-date-fns';
-import { de } from 'date-fns/locale';
 import { aggregateTimeline } from '../utils/timeline';
-import { chartInk, MAXIMUM_POINTS_WITH_MARKERS, MAXIMUM_SERIES, seriesColor, translucent } from '../utils/chartColors';
+import { chartInk, MAXIMUM_SERIES, seriesColor } from '../utils/chartColors';
+import { LEGEND_LABELS, seriesDataset, timeAxis, tooltipStyle, valueAxis, ZOOM } from '../utils/chartConfig';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, X, Plus, Search, TrendingUp, ZoomOut, Download, BarChart3, LineChart } from 'lucide-react';
 import { getWordsComparison, searchWords } from '../utils/staticData';
@@ -123,7 +123,7 @@ export default function WordComparison() {
       setSearchLoading(true);
       try {
         const results = await searchWords(query, 10);
-        setSuggestions(results);
+        setSuggestions(results.items);
         setShowSuggestions(true);
       } catch (err) {
         setSuggestions([]);
@@ -267,28 +267,12 @@ export default function WordComparison() {
     if (words.length === 0) return null;
     const datasets = words.map((word, index) => {
       const points = aggregateTimeline(timelineData[word] || [], aggregation);
-      const color = seriesColor(index, isDark);
-      const baseConfig = {
+      return seriesDataset(chartType, {
         label: word,
         data: points.map((point) => ({ x: point.x, y: showPercentage ? point.percentage : point.count, label: point.label })),
-        borderColor: color,
-      };
-      if (chartType === 'bar') {
-        return { ...baseConfig, backgroundColor: color, borderWidth: 0, borderRadius: 4 };
-      }
-      return {
-        ...baseConfig,
-        backgroundColor: translucent(color),
-        cubicInterpolationMode: 'monotone',
-        borderWidth: 2,
-        pointRadius: points.length > MAXIMUM_POINTS_WITH_MARKERS ? 0 : 3,
-        pointHitRadius: 6,
-        pointHoverRadius: 5,
-        pointBackgroundColor: color,
-        pointBorderColor: isDark ? '#1a1a1a' : '#ffffff',
-        pointBorderWidth: 1,
-        fill: false,
-      };
+        color: seriesColor(index, isDark),
+        isDark,
+      });
     });
     return { datasets };
   };
@@ -298,112 +282,27 @@ export default function WordComparison() {
   const chartOptions = {
     responsive: true,
     maintainAspectRatio: false,
+    locale: 'de-DE',
     plugins: {
-      legend: {
-        position: 'top',
-        labels: {
-          font: {
-            family: 'system-ui, -apple-system, sans-serif',
-            size: 12
-          },
-          padding: 15,
-          usePointStyle: true,
-          color: ink.text,
-        }
-      },
-      title: {
-        display: false,
-      },
+      legend: { position: 'top', labels: { ...LEGEND_LABELS, color: ink.text } },
+      title: { display: false },
       tooltip: {
+        ...tooltipStyle(ink),
         callbacks: {
-          title: function(context) {
-            return context[0].raw.label;
+          title: (context) => context[0].raw.label,
+          label: (context) => {
+            const value = showPercentage
+              ? `${context.parsed.y.toLocaleString('de-DE', { maximumFractionDigits: 4 })} %`
+              : context.parsed.y.toLocaleString('de-DE');
+            return `${context.dataset.label}: ${value}`;
           },
         },
-        backgroundColor: ink.tooltipBackground,
-        padding: 12,
-        titleFont: {
-          size: 13,
-          weight: 'bold'
-        },
-        bodyFont: {
-          size: 12
-        },
-        titleColor: '#ffffff',
-        bodyColor: '#ffffff',
-        borderColor: ink.grid,
-        borderWidth: 1,
       },
-      zoom: {
-        pan: {
-          enabled: true,
-          mode: 'x',
-        },
-        zoom: {
-          wheel: {
-            enabled: true,
-          },
-          pinch: {
-            enabled: true
-          },
-          mode: 'x',
-        },
-        limits: {
-          x: {min: 'original', max: 'original'},
-        }
-      }
+      zoom: ZOOM,
     },
     scales: {
-      y: {
-        beginAtZero: true,
-        min: 0,
-        suggestedMin: 0,
-        title: {
-          display: true,
-          text: showPercentage ? 'Prozentsatz der Gesamtwörter (%)' : 'Worthäufigkeit',
-          font: {
-            size: 12,
-            weight: '500'
-          },
-          color: ink.text,
-        },
-        grid: {
-          color: ink.grid,
-        },
-        ticks: {
-          font: {
-            size: 11
-          },
-          color: ink.muted,
-          precision: 0,
-          stepSize: showPercentage ? undefined : 1,
-        }
-      },
-      x: {
-        type: 'time',
-        time: { displayFormats: { year: 'yyyy', month: 'MM.yyyy', day: 'dd.MM.yyyy' } },
-        adapters: { date: { locale: de } },
-        title: {
-          display: true,
-          text: 'Datum',
-          font: {
-            size: 12,
-            weight: '500'
-          },
-          color: ink.text,
-        },
-        grid: {
-          display: false,
-        },
-        ticks: {
-          font: {
-            size: 11
-          },
-          color: ink.muted,
-          maxRotation: 0,
-          autoSkip: true,
-        }
-      }
+      y: valueAxis(showPercentage, ink),
+      x: timeAxis(chartType, ink, chartData ? chartData.datasets.flatMap((dataset) => dataset.data.map((point) => point.x)) : []),
     }
   };
 
@@ -627,7 +526,7 @@ export default function WordComparison() {
               </div>
             </div>
             <CardDescription className="mt-2">
-              Mausrad zum Zoomen, ziehen zum Verschieben
+              Strg und Mausrad oder zwei Finger zoomen, Ziehen verschiebt
             </CardDescription>
           </CardHeader>
           <CardContent>

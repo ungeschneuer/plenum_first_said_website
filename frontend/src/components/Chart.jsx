@@ -15,11 +15,10 @@ import {
 } from 'chart.js';
 import zoomPlugin from 'chartjs-plugin-zoom';
 import 'chartjs-adapter-date-fns';
-import { de } from 'date-fns/locale';
 import { aggregateTimeline } from '../utils/timeline';
-import { Card, CardContent } from './ui/card';
 import { Alert, AlertDescription } from './ui/alert';
-import { chartInk, MAXIMUM_POINTS_WITH_MARKERS, seriesColor, translucent } from '../utils/chartColors';
+import { chartInk, seriesColor } from '../utils/chartColors';
+import { seriesDataset, timeAxis, tooltipStyle, valueAxis, ZOOM } from '../utils/chartConfig';
 
 ChartJS.register(
   CategoryScale,
@@ -39,13 +38,11 @@ const Chart = forwardRef(({ timelineData, showPercentage, chartType = 'line', ag
   const { theme } = useTheme();
   const isDark = theme === 'dark';
   const ink = chartInk(isDark);
+  // Hooks run before the early return, so their order stays the same when data arrives.
+  const aggregatedData = useMemo(() => aggregateTimeline(timelineData ?? [], aggregation), [timelineData, aggregation]);
 
   useImperativeHandle(ref, () => ({
-    resetZoom: () => {
-      if (chartRef.current) {
-        chartRef.current.resetZoom();
-      }
-    }
+    resetZoom: () => chartRef.current?.resetZoom(),
   }));
 
   if (!timelineData || timelineData.length === 0) {
@@ -56,180 +53,54 @@ const Chart = forwardRef(({ timelineData, showPercentage, chartType = 'line', ag
     );
   }
 
-  const aggregatedData = useMemo(() => aggregateTimeline(timelineData ?? [], aggregation), [timelineData, aggregation]);
   const values = aggregatedData.map((point) => ({ x: point.x, y: showPercentage ? point.percentage : point.count }));
-
-  // Generate dataset based on chart type
-  const getDatasetConfig = () => {
-    const baseConfig = {
-      label: showPercentage ? 'Prozentsatz (%)' : 'Worthäufigkeit',
-      data: values,
-      borderColor: seriesColor(0, isDark),
-      backgroundColor: translucent(seriesColor(0, isDark)),
-    };
-
-    if (chartType === 'line') {
-      return {
-        ...baseConfig,
-        cubicInterpolationMode: 'monotone',
-        borderWidth: 2,
-        pointRadius: aggregatedData.length > MAXIMUM_POINTS_WITH_MARKERS ? 0 : 4,
-        pointHitRadius: 6,
-        pointHoverRadius: 6,
-        pointBackgroundColor: seriesColor(0, isDark),
-        pointBorderColor: isDark ? '#1a1a1a' : '#ffffff',
-        pointBorderWidth: 2,
-        fill: false,
-      };
-    } else if (chartType === 'bar') {
-      return {
-        ...baseConfig,
-        borderWidth: 0,
-        borderRadius: 4,
-      };
-    }
-    return baseConfig;
+  const data = {
+    datasets: [seriesDataset(chartType, {
+      label: showPercentage ? 'Anteil (%)' : 'Worthäufigkeit', data: values, color: seriesColor(0, isDark), isDark,
+    })],
   };
-
-  const data = { datasets: [getDatasetConfig()] };
 
   const options = {
     responsive: true,
     maintainAspectRatio: false,
+    locale: 'de-DE',
     onClick: (event, elements) => {
-      if (elements.length > 0) {
-        const index = elements[0].index;
-        const point = aggregatedData[index];
-        if (point.pdf_url) {
-          window.open(point.pdf_url, '_blank', 'noopener,noreferrer');
-        }
+      const point = elements.length > 0 ? aggregatedData[elements[0].index] : null;
+      if (point?.pdf_url) {
+        window.open(point.pdf_url, '_blank', 'noopener,noreferrer');
       }
     },
     plugins: {
-      legend: {
-        display: false,
-        position: 'top',
-        labels: {
-          font: {
-            family: 'system-ui, -apple-system, sans-serif',
-            size: 12
-          },
-          padding: 15,
-          usePointStyle: true,
-          color: ink.text,
-        }
-      },
-      title: {
-        display: false,
-      },
+      legend: { display: false },
+      title: { display: false },
       tooltip: {
+        ...tooltipStyle(ink),
         callbacks: {
-          label: function(context) {
+          title: (context) => aggregatedData[context[0].dataIndex].label,
+          label: (context) => {
             const point = aggregatedData[context.dataIndex];
             const value = showPercentage
               ? `${point.percentage.toLocaleString('de-DE', { maximumFractionDigits: 4 })} %`
               : point.count.toLocaleString('de-DE');
-            const lines = [`${point.label}: ${value}`];
+            const lines = [value];
             if (aggregation === 'protocol') lines.push('Klick öffnet das Protokoll');
             return lines;
           }
         },
-        backgroundColor: ink.tooltipBackground,
-        padding: 12,
-        titleFont: {
-          size: 13,
-          weight: 'bold'
-        },
-        bodyFont: {
-          size: 12
-        },
-        titleColor: '#ffffff',
-        bodyColor: '#ffffff',
-        borderColor: ink.grid,
-        borderWidth: 1,
       },
-      zoom: {
-        pan: {
-          enabled: true,
-          mode: 'x',
-        },
-        zoom: {
-          wheel: {
-            enabled: true,
-          },
-          pinch: {
-            enabled: true
-          },
-          mode: 'x',
-        },
-        limits: {
-          x: {min: 'original', max: 'original'},
-        }
-      }
+      zoom: ZOOM,
     },
     scales: {
-      y: {
-        beginAtZero: true,
-        title: {
-          display: true,
-          text: showPercentage ? 'Prozentsatz der Gesamtwörter (%)' : 'Worthäufigkeit',
-          font: {
-            size: 12,
-            weight: '500'
-          },
-          color: ink.text,
-        },
-        grid: {
-          color: ink.grid,
-        },
-        ticks: {
-          font: {
-            size: 11
-          },
-          color: ink.muted,
-          precision: showPercentage ? undefined : 0,
-          callback: function(value) {
-            if (showPercentage) {
-              return value;
-            }
-            return Math.floor(value);
-          }
-        }
-      },
-      x: {
-        type: 'time',
-        time: { tooltipFormat: 'dd.MM.yyyy', displayFormats: { year: 'yyyy', month: 'MM.yyyy', day: 'dd.MM.yyyy' } },
-        adapters: { date: { locale: de } },
-        title: {
-          display: true,
-          text: 'Datum',
-          font: {
-            size: 12,
-            weight: '500'
-          },
-          color: ink.text,
-        },
-        grid: {
-          display: false,
-        },
-        ticks: {
-          font: {
-            size: 11
-          },
-          color: ink.muted,
-          maxRotation: 0,
-          autoSkip: true,
-        }
-      }
+      y: valueAxis(showPercentage, ink),
+      x: timeAxis(chartType, ink, aggregatedData.map((point) => point.x)),
     }
   };
 
-  // Select chart component based on type
   const ChartComponent = chartType === 'bar' ? Bar : Line;
 
   return (
     <div className="h-[400px] w-full">
-      <ChartComponent ref={chartRef} data={data} options={options} />
+      <ChartComponent key={chartType} ref={chartRef} data={data} options={options} />
     </div>
   );
 });
